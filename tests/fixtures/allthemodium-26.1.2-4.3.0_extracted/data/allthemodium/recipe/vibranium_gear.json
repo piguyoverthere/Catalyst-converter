@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "group": "allthemodium",
+  "key": {
+    "a": "#c:ingots/vibranium",
+    "n": "#c:nuggets/iron"
+  },
+  "pattern": [
+    " a ",
+    "ana",
+    " a "
+  ],
+  "result": {
+    "id": "allthemodium:vibranium_gear"
+  }
+}

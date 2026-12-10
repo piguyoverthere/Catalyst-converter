@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "group": "allthemodium",
+  "ingredients": [
+    "#c:storage_blocks/allthemodium"
+  ],
+  "result": {
+    "count": 9,
+    "id": "allthemodium:allthemodium_ingot"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "type": "minecraft:blasting",
+  "category": "misc",
+  "cookingtime": 100,
+  "experience": 0.15,
+  "ingredient": "#c:raw_materials/allthemodium",
+  "result": {
+    "id": "allthemodium:allthemodium_ingot"
+  }
+}

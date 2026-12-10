@@ -1,7 +1,6 @@
 import argparse
 import json
 import os
-import re
 import struct
 import sys
 import threading
@@ -16,13 +15,11 @@ try:
 except ImportError:
     from terminal import Terminal
 
-import tree_sitter_java as tsjava
-from tree_sitter import Language, Parser, Query, QueryCursor
+from tree_sitter import Query, QueryCursor
 
 from constructors.block import Block
+from java_parser import JAVA_LANGUAGE, extends_block, parse_java, walk_nodes
 
-JAVA_LANGUAGE = Language(tsjava.language())
-PARSER = Parser(JAVA_LANGUAGE)
 CLASS_QUERY = Query(
     JAVA_LANGUAGE,
     """
@@ -32,12 +29,6 @@ CLASS_QUERY = Query(
     """,
 )
 
-JAVA_CODE_AND_COMMENTS = re.compile(
-    r'("""[\s\S]*?"""|"(?:\\.|[^"\\])*"|\'(?:\\.|[^\'\\])*\''
-    r"|//[^\r\n]*|/\*[\s\S]*?(?:\*/|$))"
-)
-
-
 def convert_block(block: Path, emit: Callable[[str], None] = print) -> Block:
     block_path = Path(block).expanduser().resolve()
     if not block_path.is_file() or block_path.suffix.lower() not in {".java", ".class"}:
@@ -46,7 +37,7 @@ def convert_block(block: Path, emit: Callable[[str], None] = print) -> Block:
     assets_roots = _resource_assets_roots(block_path)
     if not assets_roots:
         raise FileNotFoundError(
-            f"No src/main/resources/assets directory found above {block_path}."
+            f"No Java resource assets directory found above {block_path}."
         )
 
     assets_root, blockstate_path = _blockstate_path(block_path, assets_roots)
@@ -54,7 +45,7 @@ def convert_block(block: Path, emit: Callable[[str], None] = print) -> Block:
     texture_width, texture_height = _texture_dimensions(model_path, assets_root)
     namespace = blockstate_path.parent.parent.name
     block_name = blockstate_path.stem
-    project_root = assets_root.parents[3]
+    project_root = _project_root_for_assets(assets_root)
     bedrock_geo_path = (
         project_root
         / "build"
@@ -78,7 +69,12 @@ def convert_block(block: Path, emit: Callable[[str], None] = print) -> Block:
 
 
 def _snake_case(value: str) -> str:
-    return re.sub(r"(?<!^)(?=[A-Z])", "_", value).lower()
+    result = []
+    for index, character in enumerate(value):
+        if index and character.isupper():
+            result.append("_")
+        result.append(character.lower())
+    return "".join(result)
 
 
 def _resource_assets_roots(java_path: Path) -> list[Path]:
@@ -91,17 +87,50 @@ def _resource_assets_roots(java_path: Path) -> list[Path]:
             assets = resource_dir / "assets"
             if assets.is_dir() and assets not in roots:
                 roots.append(assets)
+        for assets in (parent / "assets", parent / "resources" / "assets"):
+            if assets.is_dir() and assets not in roots:
+                roots.append(assets)
     return roots
+
+
+def _project_root_for_assets(assets_root: Path) -> Path:
+    parts = assets_root.parts
+    if len(parts) >= 4 and parts[-4:] in {
+        ("src", "main", "resources", "assets"),
+        ("src", "generated", "resources", "assets"),
+    }:
+        return assets_root.parents[3]
+    if len(parts) >= 2 and parts[-2:] == ("resources", "assets"):
+        return assets_root.parents[1]
+    return assets_root.parent
 
 
 def _blockstate_path(java_path: Path, assets_roots: list[Path]) -> tuple[Path, Path]:
     registered_ids = []
     if java_path.suffix.lower() == ".java":
-        source = java_path.read_text(encoding="utf-8")
-        registered_ids = re.findall(
-            r"\bregister(?:SimpleBlock|Block)?\s*\(\s*\"([A-Za-z0-9_./-]+)\"",
-            source,
-        )
+        tree = parse_java(java_path.read_bytes())
+        for node in walk_nodes(tree.root_node):
+            if node.type != "method_invocation":
+                continue
+            method_name = node.child_by_field_name("name")
+            arguments = node.child_by_field_name("arguments")
+            if (
+                method_name is None
+                or method_name.text.decode("utf-8")
+                not in {"register", "registerBlock", "registerSimpleBlock"}
+                or arguments is None
+                or not arguments.named_children
+            ):
+                continue
+            first_argument = arguments.named_children[0]
+            if first_argument.type != "string_literal":
+                continue
+            registered_id = first_argument.text.decode("utf-8")[1:-1]
+            if registered_id and all(
+                character.isalnum() or character in "_./-"
+                for character in registered_id
+            ):
+                registered_ids.append(registered_id)
     else:
         class_name, _ = identify_compiled_class(java_path.read_bytes())
         if class_name.rsplit(".", 1)[-1] != java_path.stem:
@@ -218,18 +247,31 @@ def _texture_dimensions(model_path: Path, assets_root: Path) -> tuple[int, int]:
 
 def remove_comments(code: str) -> str:
     """Remove Java comments while preserving strings, characters, and text blocks."""
-
-    def replace(match: re.Match[str]) -> str:
-        comment = match.group(1)
-        if comment.startswith("//"):
-            return ""
-        if comment.startswith("/*"):
-            return "".join(
-                character if character in "\r\n" else " " for character in comment
+    source = code.encode("utf-8")
+    tree = parse_java(source)
+    comments = sorted(
+        (
+            node
+            for node in walk_nodes(tree.root_node)
+            if node.type in {"line_comment", "block_comment"}
+        ),
+        key=lambda node: node.start_byte,
+    )
+    result = bytearray()
+    offset = 0
+    for comment in comments:
+        result.extend(source[offset : comment.start_byte])
+        if comment.type == "block_comment":
+            comment_text = source[comment.start_byte : comment.end_byte].decode("utf-8")
+            result.extend(
+                "".join(
+                    character if character in "\r\n" else " "
+                    for character in comment_text
+                ).encode("utf-8")
             )
-        return comment
-
-    return JAVA_CODE_AND_COMMENTS.sub(replace, code)
+        offset = comment.end_byte
+    result.extend(source[offset:])
+    return result.decode("utf-8")
 
 
 if os.environ.get("DISPLAY", "") == "":
@@ -369,7 +411,7 @@ def identify_classes(
             continue
 
         source = remove_comments(code.decode("utf-8", errors="replace"))
-        tree = PARSER.parse(source.encode("utf-8"))
+        tree = parse_java(source)
         matches = QueryCursor(CLASS_QUERY).matches(tree.root_node)
 
         for _, captures in matches:
@@ -409,6 +451,68 @@ def run_job(
 
     emit(f"Found {len(file_contents)} Java file(s).")
     identify_classes(file_contents, emit)
+    source_block_names = set()
+    block_files = []
+    for file_path, code in file_contents.items():
+        if file_path.suffix.lower() != ".java":
+            continue
+        tree = parse_java(code.decode("utf-8", errors="replace"))
+        package_node = next(
+            (node for node in walk_nodes(tree.root_node) if node.type == "package_declaration"),
+            None,
+        )
+        package_name = (
+            package_node.named_children[0].text.decode("utf-8")
+            if package_node is not None and package_node.named_children
+            else ""
+        )
+        classes = [
+            node
+            for node in walk_nodes(tree.root_node)
+            if node.type == "class_declaration" and extends_block(node)
+        ]
+        if classes:
+            block_files.append(file_path)
+            for class_node in classes:
+                name_node = class_node.child_by_field_name("name")
+                if name_node is None:
+                    continue
+                name = name_node.text.decode("utf-8")
+                source_block_names.add(f"{package_name}.{name}" if package_name else name)
+
+    for file_path, code in file_contents.items():
+        if file_path.suffix.lower() != ".class":
+            continue
+        try:
+            class_name, superclass = identify_compiled_class(code)
+        except ValueError:
+            continue
+        if (
+            superclass is not None
+            and superclass.rsplit(".", 1)[-1] == "Block"
+            and class_name not in source_block_names
+        ):
+            block_files.append(file_path)
+
+    for block_file in block_files:
+        try:
+            block = convert_block(block_file, emit)
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            emit(f"Skipping block conversion for {block_file}: {error}")
+            continue
+        block_data = {
+            "file": str(block_file),
+            "blockstates": [
+                {
+                    "name": state.name,
+                    "type": state.type,
+                    "allowed": state.allowed,
+                }
+                for state in block.blockstates
+            ],
+        }
+        emit("Block data:")
+        emit(json.dumps(block_data, indent=2))
     emit("Analysis complete.")
 
 

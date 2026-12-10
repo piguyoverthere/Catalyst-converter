@@ -1,0 +1,17 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "group": "allthemodium",
+  "key": {
+    "a": "minecraft:carrot",
+    "n": "#c:nuggets/allthemodium"
+  },
+  "pattern": [
+    "nnn",
+    "nan",
+    "nnn"
+  ],
+  "result": {
+    "id": "allthemodium:allthemodium_carrot"
+  }
+}

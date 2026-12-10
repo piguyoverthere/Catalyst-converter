@@ -1,5 +1,5 @@
-from pathlib import Path
 import sys
+from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "src"))
 
@@ -67,3 +67,29 @@ public class Example extends Block {
 
     assert len(block.blockstates) == 1
     assert block.blockstates[0].allowed == ["north", "east", "south", "west"]
+
+
+def test_ignores_comments_and_strings_when_extracting_blockstates(tmp_path: Path):
+    java_file = tmp_path / "Example.java"
+    java_file.write_text(
+        """
+public class Example extends Block {
+    // BooleanProperty CLOSED = BooleanProperty.create("closed", false);
+    String example = "builder.add(CLOSED);";
+    public static final BooleanProperty OPEN =
+        BooleanProperty.create("open", false);
+
+    protected void createBlockStateDefinition(Builder<Block, BlockState> builder) {
+        builder.add(OPEN);
+    }
+}
+""",
+        encoding="utf-8",
+    )
+
+    block = Block()
+    _extract_blockstates(java_file, block, Terminal())
+
+    assert [(state.name, state.type, state.allowed) for state in block.blockstates] == [
+        ("open", "Boolean", [False, True])
+    ]

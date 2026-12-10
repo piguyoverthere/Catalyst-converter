@@ -1,0 +1,64 @@
+{
+  "attributes": {
+    "minecraft:visual/fog_color": "#c0d8ff",
+    "minecraft:visual/sky_color": "#6eb1ff",
+    "minecraft:visual/water_fog_color": "#050533"
+  },
+  "carvers": [],
+  "downfall": 0.0,
+  "effects": {
+    "foliage_color": "#2bbb0f",
+    "grass_color": "#55c93f",
+    "water_color": "#3f76e4"
+  },
+  "features": [
+    [],
+    [],
+    [],
+    [],
+    [],
+    [],
+    [
+      "allthemodium:mining/ore_coal_lower",
+      "allthemodium:mining/ore_coal_upper",
+      "allthemodium:mining/ore_copper",
+      "allthemodium:mining/ore_copper_large",
+      "allthemodium:mining/ore_iron_small",
+      "allthemodium:mining/ore_iron_middle",
+      "allthemodium:mining/ore_iron_upper",
+      "allthemodium:mining/ore_gold",
+      "allthemodium:mining/ore_gold_extra",
+      "allthemodium:mining/ore_gold_lower",
+      "allthemodium:mining/ore_gold_deltas",
+      "allthemodium:mining/ore_gold_nether",
+      "allthemodium:mining/ore_redstone",
+      "allthemodium:mining/ore_redstone_lower",
+      "allthemodium:mining/ore_lapis",
+      "allthemodium:mining/ore_lapis_buried",
+      "allthemodium:mining/ore_diamond",
+      "allthemodium:mining/ore_diamond_buried",
+      "allthemodium:mining/ore_diamond_medium",
+      "allthemodium:mining/ore_diamond_large",
+      "allthemodium:mining/ore_emerald",
+      "allthemodium:mining/ore_quartz_deltas",
+      "allthemodium:mining/ore_quartz_nether",
+      "allthemodium:mining/ore_debris_small",
+      "allthemodium:mining/ore_ancient_debris_large",
+      "allthemodium:mining/glowstone",
+      "allthemodium:allthemodium_mining"
+    ]
+  ],
+  "has_precipitation": false,
+  "spawn_costs": {},
+  "spawners": {
+    "ambient": [],
+    "axolotls": [],
+    "creature": [],
+    "misc": [],
+    "monster": [],
+    "underground_water_creature": [],
+    "water_ambient": [],
+    "water_creature": []
+  },
+  "temperature": 1.0
+}

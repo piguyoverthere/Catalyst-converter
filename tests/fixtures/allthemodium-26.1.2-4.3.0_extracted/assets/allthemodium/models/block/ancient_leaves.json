@@ -1,0 +1,6 @@
+{
+  "parent": "minecraft:block/leaves",
+  "textures": {
+    "all": "allthemodium:block/ancient_leaves"
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "group": "allthemodium",
+  "key": {
+    "a": "#c:ingots/allthemodium",
+    "h": "#alltheores:ore_hammers"
+  },
+  "pattern": [
+    "ha ",
+    "a  "
+  ],
+  "result": {
+    "id": "allthemodium:allthemodium_plate"
+  }
+}

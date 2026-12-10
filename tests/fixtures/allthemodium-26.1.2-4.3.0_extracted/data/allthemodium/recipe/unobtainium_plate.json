@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "group": "allthemodium",
+  "key": {
+    "a": "#c:ingots/unobtainium",
+    "h": "#alltheores:ore_hammers"
+  },
+  "pattern": [
+    "ha ",
+    "a  "
+  ],
+  "result": {
+    "id": "allthemodium:unobtainium_plate"
+  }
+}

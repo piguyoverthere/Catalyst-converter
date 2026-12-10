@@ -30,6 +30,7 @@ Output in `out/`:
 - Catalyst interface
 - Terminal
 - Converting blockstates, blockmodels to storable data
+- Automatically converting discovered `Block` subclasses and printing their blockstate data in the terminal
 
 ## Project layout
 

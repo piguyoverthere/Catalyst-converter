@@ -1,0 +1,16 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "group": "allthemodium",
+  "key": {
+    "a": "#allthemodium:ancient_planks",
+    "s": "#c:rods/wooden"
+  },
+  "pattern": [
+    "sas",
+    "sas"
+  ],
+  "result": {
+    "id": "allthemodium:ancient_fence_gate"
+  }
+}

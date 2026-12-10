@@ -1,0 +1,6 @@
+{
+  "type": "neoforge:add_features",
+  "biomes": "allthemodium:mining",
+  "features": "allthemodium:mining/ore_osmium",
+  "step": "underground_ores"
+}
