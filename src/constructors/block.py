@@ -1,15 +1,140 @@
 import json
+import re
 import tkinter
 import tkinter.messagebox
 import traceback
-
-from typing import Literal, get_args
+from collections.abc import Callable
 from pathlib import Path
+from typing import Literal, get_args
+
+import terminal
+from background_info.enums import BLOCKSTATE_ENUMS, Direction, HorizontalDirection
 
 AllowedBlockStateTypes = Literal["String", "Boolean", "Integer", "str", "bool", "int"]
 
+
+def _split_java_arguments(arguments: str) -> list[str]:
+    parts = []
+    start = 0
+    depth = 0
+    in_string = False
+    escaped = False
+
+    for index, character in enumerate(arguments):
+        if in_string:
+            if escaped:
+                escaped = False
+            elif character == "\\":
+                escaped = True
+            elif character == '"':
+                in_string = False
+        elif character == '"':
+            in_string = True
+        elif character in "(<{":
+            depth += 1
+        elif character in ")>}":
+            depth -= 1
+        elif character == "," and depth == 0:
+            parts.append(arguments[start:index].strip())
+            start = index + 1
+
+    if arguments[start:].strip():
+        parts.append(arguments[start:].strip())
+    return parts
+
+
+def _extract_blockstates(
+    java_path: Path,
+    block,
+    Terminal: terminal.Terminal | Callable[[str], None],
+) -> None:
+    source = java_path.read_text(encoding="utf-8")
+    if not re.search(r"\bextends\s+(?:[\w$]+\.)*Block\b", source):
+        raise ValueError(f"{java_path} does not declare a class extending Block")
+
+    property_declaration = re.compile(
+        r"\b(?P<property_type>[A-Za-z_$][\w$]*Property)\s*"
+        r"(?:<[^;=]+?>\s*)?(?P<field>[A-Za-z_$][\w$]*)\s*=\s*"
+        r"(?P<initializer>[^;]+);"
+    )
+    declarations = {
+        match.group("field"): match for match in property_declaration.finditer(source)
+    }
+    registered_properties = re.findall(
+        r"\bbuilder\s*\.\s*add\s*\(([^;]*?)\)\s*;", source, re.DOTALL
+    )
+    for property_list in registered_properties:
+        for field in _split_java_arguments(property_list):
+            declaration = declarations.get(field)
+            if declaration is None:
+                continue
+
+            property_type = declaration.group("property_type")
+            initializer = declaration.group("initializer")
+            create_call = re.search(r"\.create\s*\((.*)\)", initializer)
+            arguments = (
+                _split_java_arguments(create_call.group(1)) if create_call else []
+            )
+            java_name = (
+                re.fullmatch(r'"([^"]+)"', arguments[0]).group(1)
+                if arguments and re.fullmatch(r'"([^"]+)"', arguments[0])
+                else field.lower()
+            )
+
+            if property_type == "BooleanProperty":
+                state_type = "Boolean"
+                allowed = [False, True]
+            elif property_type == "IntegerProperty":
+                state_type = "Integer"
+                if len(arguments) >= 3 and all(
+                    re.fullmatch(r"\d+", value) for value in arguments[1:3]
+                ):
+                    minimum, maximum = map(int, arguments[1:3])
+                    allowed = list(range(minimum, maximum + 1))
+                else:
+                    allowed = []
+            elif property_type == "EnumProperty":
+                state_type = "String"
+                allowed = []
+                if len(arguments) >= 2:
+                    enum_name = re.sub(r"\.class$", "", arguments[1]).strip()
+                    enum_name = enum_name.rsplit(".", 1)[-1]
+                    enum_class = BLOCKSTATE_ENUMS.get(enum_name)
+                    if enum_class is not None:
+                        allowed = enum_class.values()
+            elif property_type == "DirectionProperty":
+                state_type = "String"
+                explicit_directions = []
+                for argument in arguments[1:]:
+                    direction_match = re.search(
+                        r"\b(?:Direction)\.([A-Z]+)\b", argument
+                    )
+                    if direction_match:
+                        direction_name = direction_match.group(1)
+                        if hasattr(Direction, direction_name):
+                            direction_enum = getattr(Direction, direction_name)
+                            explicit_directions.append(direction_enum)
+                if explicit_directions:
+                    allowed = explicit_directions
+                else:
+                    allowed = HorizontalDirection.values()
+            else:
+                state_type = "String"
+                allowed = []
+
+            BlockState(block, state_type, allowed, Terminal, name=java_name)
+
+
 class BlockState:
-    def __init__(self, block, type: AllowedBlockStateTypes, allowed):
+    def __init__(
+        self,
+        block,
+        type: AllowedBlockStateTypes,
+        allowed,
+        Terminal: terminal.Terminal | Callable[[str], None],
+        *,
+        name: str = "",
+    ):
         self.block = block
         if type not in get_args(AllowedBlockStateTypes):
             error = ValueError(
@@ -31,12 +156,15 @@ class BlockState:
                 raise
 
         block.blockstates.append(self)
+        self.name = name
+        self.type = type
         self.allowed = allowed
-        
+        self.terminal = Terminal
+
 
 class Block:
     def __init__(self):
-        pass
+        self.blockstates: list[BlockState] = []
 
     @classmethod
     def createFromJava(
@@ -49,7 +177,12 @@ class Block:
         texture_width,
         texture_height,
         bedrock_geo_path,
+        block_javapath=None,
+        emit: Callable[[str], None] = print,
     ):
+        block = cls()
+        if block_javapath is not None:
+            _extract_blockstates(Path(block_javapath), block, emit)
 
         with open(model_javapath, "r", encoding="utf-8") as f:
             java_model = json.load(f)
@@ -175,4 +308,9 @@ class Block:
         with open(bedrock_geo_path, "w", encoding="utf-8") as f:
             json.dump(bedrock_geo, f, indent=2)
 
-        print(f"Converted {len(bedrock_cubes)} cubes -> {bedrock_geo_path}")
+        emit(f"Converted {len(bedrock_cubes)} cubes -> {bedrock_geo_path}")
+        return block
+
+    def construct_bedrock(self) -> json:
+        format_version = "1.12.0"
+        
